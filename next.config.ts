@@ -8,6 +8,7 @@ const basePath = isPages ? `/${repo}` : "";
 
 const nextConfig: NextConfig = {
   output: "export",
+  turbopack: { root: __dirname },
   trailingSlash: true,
   images: { unoptimized: true },
   // exposed to the client so we can prefix /public image srcs (next/image with

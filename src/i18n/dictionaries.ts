@@ -17,12 +17,12 @@ export const dict = {
     work: { label: "Selected Work", lead: "Editorial, identity and graphic work.", featured: "Featured" },
     reel: { label: "In motion" },
     motion: {
-      label: "Motion",
+      label: "Audiovisual",
       lead: "Selected video & motion — films, motion graphics and edits.",
       watch: "Watch",
       toMotion: "Motion",
       toEditorial: "Editorial",
-      count: "videos",
+      count: "videos", single: "video", views: "views", likes: "likes", comments: "comments", unavailable: "Unavailable", posts: "posts", checked: "Figures as of", original: "Original post",
     },
     contact: {
       label: "Contact",
@@ -58,12 +58,12 @@ export const dict = {
     work: { label: "Trabalhos Selecionados", lead: "Editorial, identidade e peças gráficas com propósito.", featured: "Destaque" },
     reel: { label: "Em movimento" },
     motion: {
-      label: "Motion",
+      label: "Audiovisual",
       lead: "Vídeo e motion selecionados — filmes, motion graphics e edições.",
       watch: "Assistir",
       toMotion: "Motion",
       toEditorial: "Editorial",
-      count: "vídeos",
+      count: "vídeos", single: "vídeo", views: "visualizações", likes: "curtidas", comments: "comentários", unavailable: "Indisponível", posts: "posts", checked: "Dados de", original: "Post original",
     },
     contact: {
       label: "Contato",

@@ -1,173 +1,171 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Reveal } from "@/components/motion/Reveal";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { Play, X, Plus, Minus } from "lucide-react";
+import Image from "next/image";
+import "./film-folders.css";
 import { VideoPlayer } from "@/components/motion/VideoPlayer";
-import { SectionLabel } from "@/components/ui/SectionLabel";
 import { WorldSwitch } from "@/components/ui/WorldSwitch";
+import { folders, statsChecked, getMotion, type MotionItem } from "@/data/motion";
 import { useLang } from "@/i18n/LanguageProvider";
-import { getMotion, type MotionItem } from "@/data/motion";
 import { asset, cn } from "@/lib/utils";
 
-const EASE = [0.16, 1, 0.3, 1] as const;
+const metrics = ["views", "likes", "comments"] as const;
 
-/** Muted loop that plays only while in view (saves CPU/battery); respects reduced motion. */
-function VideoLoop({ item }: { item: MotionItem }) {
+function Preview({ item, playing }: { item: MotionItem; playing: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
-
   useEffect(() => {
-    const v = ref.current;
-    if (!v) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) v.play().catch(() => {});
-        else v.pause();
-      },
-      { threshold: 0.2 },
-    );
-    io.observe(v);
-    return () => io.disconnect();
-  }, []);
+    const video = ref.current;
+    if (!video || !playing) return;
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let visible = false;
+    function sync() {
+      if (visible && !document.hidden && !preference.matches) video!.play().catch(() => {});
+      else video!.pause();
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
+    observer.observe(video);
+    preference.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      observer.disconnect();
+      preference.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+      video.pause();
+    };
+  }, [playing]);
 
-  return (
-    <video
-      ref={ref}
-      muted
-      loop
-      playsInline
-      preload="metadata"
-      poster={asset(item.poster)}
-      className="h-full w-full object-cover transition-transform duration-[1.1s] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
-    >
-      <source src={asset(item.src)} type="video/mp4" />
-    </video>
-  );
-}
-
-function Card({
-  item,
-  feature,
-  onOpen,
-}: {
-  item: MotionItem;
-  feature?: boolean;
-  onOpen: (i: MotionItem) => void;
-}) {
-  return (
-    <button type="button" data-cursor="view" onClick={() => onOpen(item)} className="group block w-full text-left">
-      <div className="flex items-baseline justify-between gap-4 border-t border-foreground pt-2.5 pb-4">
-        <span className="label text-foreground">{item.year}</span>
-        <span className="label truncate text-muted">{item.type}</span>
-      </div>
-      <div className={cn("relative overflow-hidden bg-foreground/10", feature || item.orientation === "landscape" ? "aspect-video" : "aspect-[9/16]")}>
-        <VideoLoop item={item} />
-        <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-foreground/25 to-transparent opacity-50" />
-      </div>
-      <div className="mt-4">
-        <h3 className="heading text-[clamp(1.3rem,2.4vw,2rem)] transition-colors duration-300 group-hover:text-accent">
-          {item.title}
-        </h3>
-      </div>
-    </button>
-  );
+  if (!item.src) return null;
+  return <video ref={ref} muted loop playsInline preload="none" aria-hidden="true"
+    poster={asset(item.poster)} src={asset(item.src)}
+    className={cn("absolute inset-0 size-full", item.orientation === "portrait" ? "object-contain" : "object-cover")} />;
 }
 
 export function MotionShowcase() {
-  const { t, lang } = useLang();
+  const { t, lang, chosen } = useLang();
   const items = getMotion(lang);
-  const features = items.filter((i) => i.featured);
-  const rest = items.filter((i) => !i.featured);
-  const [active, setActive] = useState<MotionItem | null>(null);
+  const hero = items[0];
+  const [selection, setSelection] = useState(hero.slug);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const item = items.find(film => film.slug === selection) ?? hero;
+  const locale = lang === "pt" ? "pt-BR" : "en-US";
 
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setActive(null);
-    window.addEventListener("keydown", onKey);
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.documentElement.style.overflow = "";
-    };
-  }, [active]);
-
+  function watch(film: MotionItem) {
+    setSelection(film.slug);
+    dialog.current?.showModal();
+    setOpen(true);
+  }
   return (
-    <section className="overflow-hidden px-5 pt-28 pb-24 sm:px-10 sm:pt-36">
-      <SectionLabel index="✦" meta={`${items.length} ${t.motion.count} / 2025`}>
-        {t.motion.label}
-      </SectionLabel>
-
-      <Reveal blur={false} y={16} className="mt-6">
-        <p className="heading max-w-2xl text-[clamp(1.4rem,3vw,2.4rem)] text-foreground">{t.motion.lead}</p>
-      </Reveal>
-
-      {features.map((item, i) => (
-        <Reveal
-          key={item.slug}
-          className={cn(
-            "mx-auto w-full md:w-4/5",
-            i === 0 ? "mt-12 md:mt-16" : "mt-6 md:mt-10",
-          )}
-        >
-          <Card item={item} feature onOpen={setActive} />
-        </Reveal>
-      ))}
-
-      {/* verticals, 2-up, width-capped so they don't get huge */}
-      <div className="mx-auto mt-14 grid max-w-3xl grid-cols-2 gap-x-6 gap-y-12 md:mt-20 md:gap-x-10">
-        {rest.map((item) => (
-          <Card key={item.slug} item={item} onOpen={setActive} />
-        ))}
+    <section className="overflow-hidden pt-20 sm:pt-24">
+      <div className="mx-auto max-w-[110rem] px-4 sm:px-10">
+        <div className="relative isolate scroll-mt-20 overflow-hidden bg-black text-white sm:scroll-mt-24">
+          <div className="relative h-[clamp(21rem,62svh,48rem)]">
+            <Preview item={hero} playing={chosen && !open} />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-black/30" />
+            <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 p-5 sm:p-10">
+              <div aria-live="polite">
+                <p className="label mb-2">{hero.year} / {hero.type}</p>
+                <h1 className="display text-[clamp(2.8rem,7vw,7rem)] leading-none">{hero.title}</h1>
+              </div>
+              <button type="button" onClick={() => watch(hero)} className="label inline-flex items-center gap-3 bg-accent px-5 py-4 text-white hover:bg-white hover:text-black">
+                <Play size={16} fill="currentColor" aria-hidden />{t.motion.watch}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="mt-8 mb-4 flex items-baseline justify-between border-b border-foreground pb-3">
+          <h2 className="heading text-2xl">{t.motion.label}</h2>
+          <span className="label">{items.length} {t.motion.count}</span>
+        </div>
+        <div className="grid items-start gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-4">
+          {folders.map(folder => {
+            const films = items.filter(film => film.folder === folder.id);
+            if (!films.length) return null;
+            const isOpen = expanded === folder.id;
+            const summaryMetrics = "summary" in folder ? folder.summary : metrics;
+            const stats = summaryMetrics.flatMap(key => {
+              const values = films.flatMap(film => film[key] == null ? [] : [film[key]]);
+              if (!values.length) return [];
+              const total = values.reduce((sum, value) => sum + value, 0).toLocaleString(locale);
+              const coverage = values.length < films.length
+                ? " (" + values.length + "/" + films.length + " " + t.motion.posts + ")"
+                : "";
+              return [total + " " + t.motion[key] + coverage];
+            });
+            return <article key={folder.id} className="folder-collection">
+              <button type="button" className="film-folder w-full text-left" aria-expanded={isOpen}
+                aria-controls={folder.id} onPointerEnter={e => { if (e.pointerType === "mouse") setHover(folder.id); }}
+                onPointerLeave={() => setHover(null)} onFocus={() => setHover(folder.id)} onBlur={() => setHover(null)}
+                onClick={() => setExpanded(isOpen ? null : folder.id)}>
+                <span className="folder-stage" aria-hidden>
+                  {films.slice(0, 3).map((film, i) => <span className="folder-print" key={film.slug} style={{ zIndex: 3-i }}>
+                    <Image src={asset(film.poster)} width={150} height={217} alt="" sizes="150px" className="size-full object-cover" />
+                    {i === 0 && hover === folder.id && !open && <Preview item={film} playing={chosen} />}
+                  </span>)}
+                  <span className="folder-sleeve">
+                    <span className="label">{films.length} {films.length === 1 ? t.motion.single : t.motion.count}</span>
+                    {isOpen ? <Minus size={18} /> : <Plus size={18} />}
+                  </span>
+                </span>
+                <span className="heading mt-3 block text-xl">{folder[lang]}{isOpen && <Minus size={18} className="ml-2 inline" aria-hidden />}</span>
+              </button>
+              {stats.length > 0 && <p className="mt-1 text-sm">{stats.join(" · ")}
+                <small className="block text-muted">{t.motion.checked} {new Date(statsChecked + "T12:00:00Z").toLocaleDateString(locale, { timeZone: "UTC" })}</small>
+              </p>}
+              <div id={folder.id} hidden={!isOpen} className="reel-fan">
+                {films.map((film, i) => {
+                  const slot = i % 3;
+                  const rowSize = Math.min(3, films.length - i + slot);
+                  const offset = slot - (rowSize - 1) / 2;
+                  return <button key={film.slug} type="button" onClick={() => watch(film)}
+                    aria-label={t.motion.watch + " · " + film.title} className="reel-card"
+                    style={{ "--angle": offset * 9 + "deg", "--delay": slot * 45 + "ms",
+                      "--start": (1 - slot) * 65 + "%" } as CSSProperties}>
+                    <Image src={asset(film.poster)} alt="" width={240} height={426}
+                      sizes="(min-width: 1280px) 9vw, 28vw" className="size-full object-cover" />
+                    <span className="reel-caption"><Play size={13} fill="currentColor" aria-hidden />{film.title}</span>
+                  </button>;
+                })}
+              </div>
+            </article>;
+          })}
+        </div>
       </div>
-
-      {/* bottom cross-link to the editorial world (full-bleed band) */}
-      <div className="-mx-5 mt-24 sm:-mx-10 sm:mt-32">
-        <WorldSwitch />
-      </div>
-
-      <AnimatePresence>
-        {active && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            className="fixed inset-0 z-[150] flex items-center justify-center bg-foreground/90 p-4 backdrop-blur-sm sm:p-8"
-            onClick={() => setActive(null)}
-          >
-            <button
-              type="button"
-              aria-label="Close"
-              className="label absolute top-5 right-5 z-10 flex items-center gap-2 text-background transition-colors hover:text-accent"
-            >
-              Close <X size={16} />
-            </button>
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.35, ease: EASE }}
-              onClick={(e) => e.stopPropagation()}
-              className={cn(
-                "relative w-full overflow-hidden bg-black",
-                active.orientation === "portrait"
-                  ? "aspect-[9/16] max-h-[88vh] sm:max-w-[min(440px,46vw)]"
-                  : "aspect-video max-w-5xl",
-              )}
-            >
-              <VideoPlayer
-                key={active.slug}
-                src={asset(active.src)}
-                poster={asset(active.poster)}
-                className="absolute inset-0 h-full w-full"
-              />
-            </motion.div>
-            <p className="label absolute top-5 left-5 text-background/60">{active.title}</p>
-          </motion.div>
+      <div className="mt-16 sm:mt-24"><WorldSwitch /></div>
+      <dialog ref={dialog} onClose={() => setOpen(false)} aria-label={item.title}
+        onClick={(event) => { if (event.target === dialog.current) dialog.current.close(); }}
+        className="fixed inset-0 m-auto max-h-[95dvh] max-w-[96vw] bg-transparent text-white backdrop:bg-black/95">
+        <div className="mb-2 flex items-center justify-between gap-6">
+          <span className="label">{item.title}</span>
+          <button type="button" onClick={() => dialog.current?.close()} className="label flex items-center gap-2 p-2">
+            {t.nav.close}<X size={16} aria-hidden />
+          </button>
+        </div>
+        {open && item.src && <VideoPlayer src={asset(item.src)} poster={asset(item.poster)}
+          className={item.orientation === "portrait" ? "aspect-[9/16] w-[min(90vw,44dvh)]" : "aspect-video w-[min(94vw,144dvh,80rem)]"} />}
+        {open && !item.src && item.post && <a href={`https://www.instagram.com/p/${item.post}/`} target="_blank" rel="noreferrer" className="block">
+          <Image src={asset(item.poster)} width={480} height={640} alt={item.title} className="max-h-[70dvh] w-auto max-w-[90vw] object-contain" />
+        </a>}
+        {open && item.post && (
+          <dl className="my-2 grid grid-cols-3 gap-2 border-y border-white/25 py-2 text-center">
+            {metrics.map(key => (
+              <div key={key}>
+                <dt className="text-xs text-white/75">{t.motion[key]}</dt>
+                <dd className="font-semibold tabular-nums">
+                  {item[key]?.toLocaleString(locale) ?? t.motion.unavailable}
+                </dd>
+              </div>
+            ))}
+          </dl>
         )}
-      </AnimatePresence>
+        {item.post && <a href={`https://www.instagram.com/p/${item.post}/`} target="_blank" rel="noreferrer" className="label mt-2 inline-block underline">{t.motion.original} ↗</a>}
+      </dialog>
     </section>
   );
 }
